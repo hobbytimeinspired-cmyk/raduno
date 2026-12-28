@@ -43,4 +43,25 @@
   </div>
 
   <div id="dialogue-panel" class="hidden">
-    <div
+    <div class="dlg-header">
+      <div class="dlg-header-left">
+        <span id="dlg-name">Marco</span>
+        <span id="dlg-role">Barista</span>
+      </div>
+      <button id="dlg-close" type="button">✕</button>
+    </div>
+    <div id="dlg-text"></div>
+    <div class="dlg-controls">
+      <input id="dlg-input" type="text" placeholder="Scrivi o parla..." autocomplete="off" />
+      <button id="dlg-mic" type="button">🎤</button>
+      <button id="dlg-send" type="button">→</button>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+  <div id="error-box" class="hidden"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
