@@ -1,5 +1,7 @@
 import { buildWorld } from './world.js';
 import { createPlayer } from './player.js';
+import { createInventory } from './inventory.js';
+import { createDialogue } from './dialogue.js';
 
 const canvas = document.getElementById('game-canvas');
 const toastEl = document.getElementById('toast');
@@ -35,11 +37,12 @@ if (typeof THREE === 'undefined') {
 
     const world = buildWorld(scene);
     const player = createPlayer(scene, camera);
+    const inventory = createInventory({ onToast: showToast });
+    const dialogue = createDialogue(scene, camera, world.interactables, { onToast: showToast });
 
-    // Piano invisibile per tap-to-move
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-    // Bottoni HUD
+    // Visuale 1ªP / 3ªP
     btnView.addEventListener('click', () => {
       const next = player.state.mode === '3p' ? '1p' : '3p';
       player.setMode(next);
@@ -47,13 +50,51 @@ if (typeof THREE === 'undefined') {
       showToast(next === '1p' ? 'Prima persona' : 'Terza persona');
     });
 
+    // Giroscopio ON / OFF
     btnGyro.addEventListener('click', async () => {
       const active = await player.toggleGyro();
       btnGyro.textContent = active ? 'Giro ON' : 'Giro';
       showToast(active ? 'Giroscopio attivo' : 'Giroscopio spento');
     });
 
-    // Drag per guardarsi intorno + Tap per camminare o interagire
+    // Impostazioni giroscopio
+    const btnSettings = document.getElementById('btn-settings');
+    const settingsPanel = document.getElementById('settings-panel');
+    const sensSlider = document.getElementById('sens-slider');
+    const sensVal = document.getElementById('sens-val');
+    const btnInvertX = document.getElementById('btn-invert-x');
+    const btnInvertY = document.getElementById('btn-invert-y');
+    const btnRecal = document.getElementById('btn-recal');
+    const btnSettingsClose = document.getElementById('btn-settings-close');
+
+    btnSettings.addEventListener('click', (e) => {
+      e.stopPropagation();
+      settingsPanel.classList.toggle('hidden');
+    });
+    btnSettingsClose.addEventListener('click', () => settingsPanel.classList.add('hidden'));
+
+    sensSlider.addEventListener('input', () => {
+      const v = parseFloat(sensSlider.value);
+      player.state.gyroSens = v;
+      sensVal.textContent = `${v.toFixed(1)}x`;
+    });
+
+    btnInvertX.addEventListener('click', () => {
+      player.state.invertX = !player.state.invertX;
+      btnInvertX.textContent = `Inverti X: ${player.state.invertX ? 'ON' : 'OFF'}`;
+    });
+
+    btnInvertY.addEventListener('click', () => {
+      player.state.invertY = !player.state.invertY;
+      btnInvertY.textContent = `Inverti Y: ${player.state.invertY ? 'ON' : 'OFF'}`;
+    });
+
+    btnRecal.addEventListener('click', () => {
+      player.recalibrateGyro();
+      showToast('Giroscopio ricalibrato');
+    });
+
+    // Controlli touch: drag per ruotare, tap per camminare o interagire
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let down = false;
@@ -69,7 +110,7 @@ if (typeof THREE === 'undefined') {
     });
 
     canvas.addEventListener('pointermove', (e) => {
-      if (!down) return;
+      if (!down || dialogue.isTalking()) return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
@@ -81,15 +122,17 @@ if (typeof THREE === 'undefined') {
     window.addEventListener('pointerup', (e) => {
       if (!down) return;
       down = false;
-      if (moved < 10) {
+      if (moved < 10 && !dialogue.isTalking()) {
         pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
         pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
 
         const hits = raycaster.intersectObjects(world.interactables, false);
         if (hits.length > 0) {
-          const { interactId, label } = hits[0].object.userData;
-          if (interactId === 'door') {
+          const { interactId, label, npcId } = hits[0].object.userData;
+          if (interactId === 'npc') {
+            dialogue.open(npcId);
+          } else if (interactId === 'door') {
             world.doorState.open = !world.doorState.open;
             world.doorState.targetAngle = world.doorState.open ? 1.25 : 0;
             showToast(world.doorState.open ? 'Porta aperta' : 'Porta chiusa');
@@ -99,14 +142,13 @@ if (typeof THREE === 'undefined') {
             showToast(world.chairState.pulled ? 'Sedia spostata' : 'Sedia riavvicinata');
           } else if (interactId === 'coin') {
             world.coinGroup.visible = false;
-            showToast('Moneta raccolta');
+            inventory.addCoin(1);
           } else {
             showToast(label);
           }
           return;
         }
 
-        // Altrimenti cammina verso il punto toccato a terra
         const hitPoint = new THREE.Vector3();
         if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
           player.setTarget(hitPoint);
@@ -126,7 +168,10 @@ if (typeof THREE === 'undefined') {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
       world.updateWorld(dt);
-      player.update(dt);
+      if (!dialogue.isTalking()) {
+        player.update(dt);
+      }
+      dialogue.update(dt);
       renderer.render(scene, camera);
     }
     requestAnimationFrame(animate);
