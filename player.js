@@ -2,7 +2,6 @@ export function createPlayer(scene, camera) {
   const group = new THREE.Group();
   group.position.set(0, 0, 2.2);
 
-  // Avatar a blocchi (stile caldo e pulito)
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0c29e, roughness: 0.7 });
   const jacketMat = new THREE.MeshStandardMaterial({ color: 0x3a5a40, roughness: 0.8 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2b2d42, roughness: 0.85 });
@@ -34,17 +33,19 @@ export function createPlayer(scene, camera) {
 
   scene.add(group);
 
-  // Stato
   const state = {
     mode: '3p', // '3p' | '1p'
-    yaw: Math.PI, // guarda verso il bar
+    yaw: Math.PI,
     pitch: 0.08,
     targetPos: null,
     speed: 3.1,
     walkCycle: 0,
     gyroEnabled: false,
     gyroBaseBeta: null,
-    gyroBaseGamma: null
+    gyroBaseGamma: null,
+    gyroSens: 0.8,
+    invertX: false,
+    invertY: false
   };
 
   function setMode(mode) {
@@ -53,15 +54,21 @@ export function createPlayer(scene, camera) {
   }
 
   function setTarget(vec3) {
-    // Limiti sicuri della piazza
     const x = Math.max(-7.5, Math.min(7.5, vec3.x));
     const z = Math.max(-4.1, Math.min(7.5, vec3.z));
     state.targetPos = new THREE.Vector3(x, 0, z);
   }
 
   function rotate(dx, dy) {
-    state.yaw -= dx * 0.0065;
-    state.pitch = Math.max(-0.55, Math.min(0.65, state.pitch + dy * 0.005));
+    const sx = state.invertX ? 1 : -1;
+    const sy = state.invertY ? -1 : 1;
+    state.yaw += sx * dx * 0.0065;
+    state.pitch = Math.max(-0.55, Math.min(0.65, state.pitch + sy * dy * 0.005));
+  }
+
+  function recalibrateGyro() {
+    state.gyroBaseBeta = null;
+    state.gyroBaseGamma = null;
   }
 
   function onDeviceOrientation(e) {
@@ -72,8 +79,13 @@ export function createPlayer(scene, camera) {
     }
     const dGamma = THREE.MathUtils.degToRad(e.gamma - state.gyroBaseGamma);
     const dBeta = THREE.MathUtils.degToRad(e.beta - state.gyroBaseBeta);
-    state.yaw -= dGamma * 0.04;
-    state.pitch = Math.max(-0.45, Math.min(0.55, dBeta * 0.6));
+
+    // Segni corretti per visuale naturale in verticale
+    const dirX = state.invertX ? -1 : 1;
+    const dirY = state.invertY ? 1 : -1;
+
+    state.yaw += dirX * dGamma * 0.045 * state.gyroSens;
+    state.pitch = Math.max(-0.48, Math.min(0.58, dirY * dBeta * 0.55 * state.gyroSens));
   }
 
   async function toggleGyro() {
@@ -90,15 +102,13 @@ export function createPlayer(scene, camera) {
         return false;
       }
     }
-    state.gyroBaseBeta = null;
-    state.gyroBaseGamma = null;
+    recalibrateGyro();
     state.gyroEnabled = true;
     window.addEventListener('deviceorientation', onDeviceOrientation);
     return true;
   }
 
   function update(dt) {
-    // Movimento verso il punto toccato
     let moving = false;
     if (state.targetPos) {
       const toTarget = new THREE.Vector3().subVectors(state.targetPos, group.position);
@@ -121,7 +131,6 @@ export function createPlayer(scene, camera) {
 
     group.rotation.y = state.yaw;
 
-    // Animazione camminata gambe
     if (moving) {
       state.walkCycle += dt * 9.5;
       const swing = Math.sin(state.walkCycle) * 0.42;
@@ -132,7 +141,6 @@ export function createPlayer(scene, camera) {
       legR.rotation.x *= 0.85;
     }
 
-    // Aggiorna camera
     if (state.mode === '3p') {
       const camDist = 3.9;
       const camHeight = 2.05 + state.pitch * 1.6;
@@ -152,5 +160,5 @@ export function createPlayer(scene, camera) {
     }
   }
 
-  return { group, state, setMode, setTarget, rotate, toggleGyro, update };
+  return { group, state, setMode, setTarget, rotate, toggleGyro, recalibrateGyro, update };
 }
