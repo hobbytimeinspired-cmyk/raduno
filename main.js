@@ -1,8 +1,11 @@
 import { buildWorld } from './world.js';
+import { createPlayer } from './player.js';
 
 const canvas = document.getElementById('game-canvas');
 const toastEl = document.getElementById('toast');
 const errorBox = document.getElementById('error-box');
+const btnView = document.getElementById('btn-view');
+const btnGyro = document.getElementById('btn-gyro');
 
 let toastTimer = null;
 function showToast(msg) {
@@ -18,7 +21,7 @@ function showError(msg) {
 }
 
 if (typeof THREE === 'undefined') {
-  showError('Three.js non è stato caricato. Controlla la connessione o lo script CDN in index.html.');
+  showError('Three.js non è stato caricato.');
 } else {
   try {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -28,25 +31,29 @@ if (typeof THREE === 'undefined') {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 80);
 
     const world = buildWorld(scene);
+    const player = createPlayer(scene, camera);
 
-    // Camera orbitale di test (verrà sostituita da player.js nel Passo 2)
-    const target = new THREE.Vector3(0.1, 1.15, -2.5);
-    const orbit = { yaw: 0.18, pitch: 0.28, dist: 9.2 };
+    // Piano invisibile per tap-to-move
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-    function updateCamera() {
-      camera.position.set(
-        target.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist,
-        target.y + Math.sin(orbit.pitch) * orbit.dist,
-        target.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist
-      );
-      camera.lookAt(target);
-    }
-    updateCamera();
+    // Bottoni HUD
+    btnView.addEventListener('click', () => {
+      const next = player.state.mode === '3p' ? '1p' : '3p';
+      player.setMode(next);
+      btnView.textContent = next === '1p' ? '1ªP' : '3ªP';
+      showToast(next === '1p' ? 'Prima persona' : 'Terza persona');
+    });
 
-    // Drag per ruotare + Tap diretto su porta, sedia e moneta
+    btnGyro.addEventListener('click', async () => {
+      const active = await player.toggleGyro();
+      btnGyro.textContent = active ? 'Giro ON' : 'Giro';
+      showToast(active ? 'Giroscopio attivo' : 'Giroscopio spento');
+    });
+
+    // Drag per guardarsi intorno + Tap per camminare o interagire
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let down = false;
@@ -68,9 +75,7 @@ if (typeof THREE === 'undefined') {
       lastX = e.clientX;
       lastY = e.clientY;
       moved += Math.abs(dx) + Math.abs(dy);
-      orbit.yaw -= dx * 0.007;
-      orbit.pitch = Math.max(0.08, Math.min(1.05, orbit.pitch + dy * 0.006));
-      updateCamera();
+      player.rotate(dx, dy);
     });
 
     window.addEventListener('pointerup', (e) => {
@@ -80,6 +85,7 @@ if (typeof THREE === 'undefined') {
         pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
         pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
+
         const hits = raycaster.intersectObjects(world.interactables, false);
         if (hits.length > 0) {
           const { interactId, label } = hits[0].object.userData;
@@ -93,10 +99,17 @@ if (typeof THREE === 'undefined') {
             showToast(world.chairState.pulled ? 'Sedia spostata' : 'Sedia riavvicinata');
           } else if (interactId === 'coin') {
             world.coinGroup.visible = false;
-            showToast('Moneta vista! (nel Passo 3 finisce in tasca)');
+            showToast('Moneta raccolta');
           } else {
             showToast(label);
           }
+          return;
+        }
+
+        // Altrimenti cammina verso il punto toccato a terra
+        const hitPoint = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+          player.setTarget(hitPoint);
         }
       }
     });
@@ -113,6 +126,7 @@ if (typeof THREE === 'undefined') {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
       world.updateWorld(dt);
+      player.update(dt);
       renderer.render(scene, camera);
     }
     requestAnimationFrame(animate);
