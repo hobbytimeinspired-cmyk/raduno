@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Ritrovo 3D</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="hud-top">
+    <div class="pill" id="clock-pill">17:45</div>
+    <div class="hud-actions">
+      <div class="pill badge-muted" id="step-pill">Passo 1 • Piazza</div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+  <div id="error-box" class="hidden"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
